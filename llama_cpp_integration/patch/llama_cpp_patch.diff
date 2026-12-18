@@ -1,0 +1,52 @@
+# llama_cpp_patch.diff — 最小增量编译配置补丁（仅增加，不改现有非编译源码）
+#
+# 应用前提：在 llama.cpp 根目录，且已拷贝 overlay 文件：
+#   cp -r <repo>/llama_cpp_integration/llama_cpp_overlay/src/*   src/
+#   cp -r <repo>/llama_cpp_integration/llama_cpp_overlay/gguf/*  gguf/
+#   cp -r <repo>/llama_cpp_integration/llama_cpp_overlay/examples/* examples/
+#
+# 本补丁只做三类增量：
+#   1) CMakeLists.txt：新增 option(GGUF_SIDECAR ...) 与条件编译逻辑；
+#   2) Makefile       ：新增 CXXFLAGS 增量（GGUF_SIDECAR 定义）与 demo target；
+#   3) 无其它文件改动。
+#
+# 注意：不同 llama.cpp 版本的 CMakeLists.txt/Makefile 行号可能不同，
+# 若 git apply 失败，按「只增加」原则手动在对应位置插入下方 hunk 内容。
+#
+# ============== CMakeLists.txt（追加到 llama 库 target 之后 / examples 段之前） ==============
+#
+#   # ---- gguf-sidecar-experts integration (additive only) ----
+#   option(GGUF_SIDECAR "Enable GGUF Sidecar expert/embedding dynamic loading" OFF)
+#   if(GGUF_SIDECAR)
+#       target_sources(llama PRIVATE
+#           src/llama_sidecar.cpp
+#           gguf/gguf-sidecar.cpp)
+#       target_compile_definitions(llama PUBLIC GGUF_SIDECAR=1)
+#   endif()
+#
+#   # demo 可执行（仅在启用时构建）
+#   if(GGUF_SIDECAR)
+#       add_executable(llama-sidecar-demo examples/dynamic_expert_demo.cpp)
+#       target_link_libraries(llama-sidecar-demo PRIVATE llama ggml)
+#       set_target_properties(llama-sidecar-demo PROPERTIES
+#           RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+#   endif()
+#   # ----------------------------------------------------------
+#
+# ============== Makefile（追加到文件末尾，不改动现有 target） ==============
+#
+#   # ---- gguf-sidecar-experts integration (additive only) ----
+#   CXXFLAGS += -DGGUF_SIDECAR=1
+#
+#   $(BIN_DIR)/llama-sidecar-demo: examples/dynamic_expert_demo.cpp src/llama_sidecar.cpp gguf/gguf-sidecar.cpp $(LLAMA_DEPS)
+#   	$(CXX) -I. -Icommon $(CXXFLAGS) $(LDFLAGS) $^ -o $@ $(LLAMA_LIBS)
+#
+#   .PHONY: sidecar-demo
+#   sidecar-demo: $(BIN_DIR)/llama-sidecar-demo
+#   # ----------------------------------------------------------
+#
+# 说明：
+#  - GGUF_SIDECAR 默认 OFF，未启用时上述 CMake hunk 全部跳过，构建产物与
+#    未打补丁的 llama.cpp 完全一致（默认构建不回归）；
+#  - 启用后：cmake -DGGUF_SIDECAR=ON 增加 3 个编译单元（llama_sidecar.cpp、
+#    gguf-sidecar.cpp、demo）与 1 个可执行，纯新增，不修改任何现有 .cpp/.h。

@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Build artifacts
+build/
+dist/
+*.o
+*.so
+*.dylib
+
+# Generated test data / models
+tests/data/
+*.gguf
+*.sidecar
+*.bin
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Credentials / secrets
+.env
+*.pem
+*.key
+*credential*
+*secret*
