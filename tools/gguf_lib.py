@@ -90,7 +90,8 @@ class GGUFModel:
 
 
 def _read_str(f) -> str:
-    (n,) = struct.unpack("<q", f.read(8))
+    # GGUF 字符串长度为 uint64，按有符号解析会让超长值变负数，f.read(-1) 会读走整个文件
+    (n,) = struct.unpack("<Q", f.read(8))
     raw = f.read(n)
     return raw.decode("utf-8", errors="replace")
 
@@ -104,15 +105,18 @@ def _read_value(f, t: int) -> Any:
         return bool(f.read(1)[0])
     if t == GGUF_TYPE_STRING:
         return _read_str(f)
-    if t in (GGUF_TYPE_I64, GGUF_TYPE_U64):
+    if t == GGUF_TYPE_I64:
         return struct.unpack("<q", f.read(8))[0]
+    if t == GGUF_TYPE_U64:
+        return struct.unpack("<Q", f.read(8))[0]
     if t == GGUF_TYPE_F64:
         return struct.unpack("<d", f.read(8))[0]
     if t == GGUF_TYPE_U32:
         return struct.unpack("<I", f.read(4))[0]
     if t == GGUF_TYPE_ARRAY:
         (elem_type,) = struct.unpack("<I", f.read(4))
-        (cnt,) = struct.unpack("<q", f.read(8))
+        # 数组元素个数同样是 uint64
+        (cnt,) = struct.unpack("<Q", f.read(8))
         return [_read_value(f, elem_type) for _ in range(cnt)]
     raise ValueError(f"unknown gguf value type {t}")
 
