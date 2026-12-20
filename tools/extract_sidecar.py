@@ -67,7 +67,15 @@ def build_sidecar(model: gl.GGUFModel, gguf_path: str,
     src_size = os.path.getsize(gguf_path)
 
     plan = TablePlan()
-    gen = model.metadata.get("general", {}) or {}
+    # GGUF 元数据是平铺的 "general.xxx" 字符串键，不存在嵌套的 general 对象；
+    # 直接取 model.metadata["general"] 会让所有 gen.get(...) 落空，
+    # 使 architecture、n_experts_per_tok 等配置退化为默认值。
+    gen = {}
+    for key, value in model.metadata.items():
+        if key.startswith("general."):
+            gen[key[len("general."):]] = value
+    if not gen and isinstance(model.metadata.get("general"), dict):
+        gen = model.metadata["general"]
 
     # 1) N-gram 嵌入表
     embd_tensors = [t for t in model.tensors if RE_EMBD.match(t.name)]
@@ -207,9 +215,9 @@ def build_sidecar(model: gl.GGUFModel, gguf_path: str,
             "sha256": src_sha,
             "size_bytes": src_size,
             "tensor_count": model.tensor_count,
-            "architecture": str(gen.get("arch", model.metadata.get("architecture", "llama"))),
+            "architecture": str(gen.get("arch", gen.get("architecture", model.metadata.get("architecture", "llama")))),
         },
-        "architecture": str(gen.get("arch", model.metadata.get("architecture", "llama"))),
+        "architecture": str(gen.get("arch", gen.get("architecture", model.metadata.get("architecture", "llama")))),
         "experts": experts_meta,
         "tables": tables,
         "checksums": {
