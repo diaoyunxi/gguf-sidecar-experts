@@ -146,6 +146,10 @@ def main() -> int:
     for key in sorted(activations):
         layer, e = key
         act = activations[key]
+        # uniform 退化路径只累计命中次数，未写入权重统计；此时给出有限默认值，
+        # 避免把 inf/-inf 写进报告（JSON 中会出现非标准的 Infinity/-Infinity）
+        wmin_v = wmin.get(key, float("inf"))
+        wmax_v = wmax.get(key, float("-inf"))
         experts_out.append({
             "layer": layer, "expert_id": e,
             "activation_count": act,
@@ -154,8 +158,8 @@ def main() -> int:
             "token_coverage_abs": len(hits[key]),
             "weight_sum": weight_sum[key],
             "weight_mean": weight_sum[key] / act,
-            "weight_min": wmin[key] if math.isfinite(wmin[key]) else 0.0,
-            "weight_max": wmax[key],
+            "weight_min": wmin_v if math.isfinite(wmin_v) else 0.0,
+            "weight_max": wmax_v if math.isfinite(wmax_v) else 0.0,
             "hotness_score": act / total_act,
         })
     experts_out.sort(key=lambda x: (-x["hotness_score"], x["layer"], x["expert_id"]))
