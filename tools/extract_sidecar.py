@@ -107,9 +107,10 @@ def build_sidecar(model: gl.GGUFModel, gguf_path: str,
     # 3) 专家元数据表（独立数据段：打包的 i32 元组，而非复用 gate 张量）
     if gate_tensors:
         meta_rows = []
-        for t in gate_tensors:
-            for layer in moe_layers:
-                meta_rows.append((layer, n_experts, n_experts_per_tok))
+        # 一行描述一个 MoE 层；gate 张量本身已经在 expert_routing 表中登记，
+        # 再对 gate 数做一次笛卡尔积会生成 N×N 行，与 layers_with_moe 声明不符。
+        for layer in moe_layers:
+            meta_rows.append((layer, n_experts, n_experts_per_tok))
         flat = [v for row in meta_rows for v in row]
         meta_data = struct.pack(f"<{len(flat)}i", *flat)
         # 先占位，稍后在数据段组装时按 plan 注入
