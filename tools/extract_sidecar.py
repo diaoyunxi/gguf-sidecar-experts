@@ -69,9 +69,16 @@ def build_sidecar(model: gl.GGUFModel, gguf_path: str,
     plan = TablePlan()
     gen = model.metadata.get("general", {}) or {}
 
+    def meta(key, default):
+        """读取 GGUF 通用元数据键：规范键带 general. 前缀，兼容无前缀写法。"""
+        for k in (f"general.{key}", key):
+            if k in model.metadata:
+                return model.metadata[k]
+        return gen.get(key, default)
+
     # 1) N-gram 嵌入表
     embd_tensors = [t for t in model.tensors if RE_EMBD.match(t.name)]
-    vocab = int(gen.get("n_vocab", model.metadata.get("n_vocab", 0)) or 0)
+    vocab = int(meta("n_vocab", 0) or 0)
     if vocab == 0 and embd_tensors:
         vocab = embd_tensors[0].ne[0] if embd_tensors[0].ne else 0
     if embd_tensors:
@@ -87,11 +94,10 @@ def build_sidecar(model: gl.GGUFModel, gguf_path: str,
     gate_tensors = [t for t in model.tensors if RE_GATE.search(t.name)]
     moe_layers = sorted({int(m.group(1)) for t in gate_tensors
                           for m in [re.search(r"blk\.(\d+)\.", t.name)] if m})
-    n_experts = int(gen.get("n_experts", model.metadata.get("n_experts", 0)) or 0)
+    n_experts = int(meta("n_experts", 0) or 0)
     if n_experts == 0 and gate_tensors and gate_tensors[0].ne and len(gate_tensors[0].ne) > 1:
         n_experts = int(gate_tensors[0].ne[0])
-    n_experts_per_tok = int(gen.get("n_experts_per_tok",
-                                     model.metadata.get("n_experts_per_tok", 0)) or 0)
+    n_experts_per_tok = int(meta("n_experts_per_tok", 0) or 0)
     experts_meta = {
         "n_experts": n_experts,
         "n_experts_per_tok": n_experts_per_tok,
@@ -207,9 +213,9 @@ def build_sidecar(model: gl.GGUFModel, gguf_path: str,
             "sha256": src_sha,
             "size_bytes": src_size,
             "tensor_count": model.tensor_count,
-            "architecture": str(gen.get("arch", model.metadata.get("architecture", "llama"))),
+            "architecture": str(meta("architecture", meta("arch", "llama"))),
         },
-        "architecture": str(gen.get("arch", model.metadata.get("architecture", "llama"))),
+        "architecture": str(meta("architecture", meta("arch", "llama"))),
         "experts": experts_meta,
         "tables": tables,
         "checksums": {
