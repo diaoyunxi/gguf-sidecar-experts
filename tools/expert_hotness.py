@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import math
 import os
@@ -49,6 +50,15 @@ def read_flat(path: str, data: bytes, table: dict, base: int = HEADER_SIZE) -> l
     seg = data[table["offset"]:table["offset"] + table["size_bytes"]]
     n = table["size_bytes"] // 4
     return list(struct.unpack(f"<{n}f", seg))
+
+
+def stable_hash(text: str) -> int:
+    """跨进程稳定的样本哈希。
+
+    Python 内建 hash(str) 带随机盐（PYTHONHASHSEED），同一语料在不同进程里
+    会映射到不同层，导致热度报告不可复现；这里改用 SHA-256 的前 8 字节。
+    """
+    return int.from_bytes(hashlib.sha256(text.encode("utf-8")).digest()[:8], "big")
 
 
 def main() -> int:
@@ -101,7 +111,7 @@ def main() -> int:
                 activations[(0, e)] += 1
                 hits[(0, e)].add(si)
             continue
-        layer_idx = abs(hash(sample)) % len(layer_gates)
+        layer_idx = stable_hash(sample) % len(layer_gates)
         _tag, flat = layer_gates[layer_idx]
         n_cols = max(n_experts, 1) if n_experts else 0
         # gate 矩阵按行存：n_rows x n_cols（f32）
