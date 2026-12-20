@@ -39,16 +39,18 @@ python3 tools/expert_hotness.py tests/data/sample_model.sidecar \
     --source tests/data/sample_model.gguf
 
 echo "=== [7/7] 热度报告跨进程可复现性（不同 PYTHONHASHSEED） ==="
-mkdir -p tests/data/hotness_repro
+# 每次调用使用独立临时目录：两个 run_all.sh 并发时不会互相覆盖/截断对方的报告
+REPRO_DIR="$(mktemp -d)"
+trap 'rm -rf "$REPRO_DIR"' EXIT
 for seed in 1 2; do
     PYTHONHASHSEED=$seed python3 tools/expert_hotness.py tests/data/sample_model.sidecar \
         --corpus tests/data/sample_corpus.txt \
-        --out-dir tests/data/hotness_repro/seed$seed \
+        --out-dir "$REPRO_DIR/seed$seed" \
         --format json --routing-mode topk --top-k 2 --quiet \
         --source tests/data/sample_model.gguf
 done
-if ! cmp -s tests/data/hotness_repro/seed1/hotness_report.json \
-           tests/data/hotness_repro/seed2/hotness_report.json; then
+if ! cmp -s "$REPRO_DIR/seed1/hotness_report.json" \
+           "$REPRO_DIR/seed2/hotness_report.json"; then
     echo "ERROR: 不同 PYTHONHASHSEED 下热度报告不一致！" >&2
     exit 1
 fi
