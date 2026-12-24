@@ -85,7 +85,9 @@ def build_sample_gguf(out_path: str, seed: int = 1234) -> dict:
         ("blk.0.ffn_expert.w", [n_exp, 32]),
         ("blk.0.expert_hotness", [n_exp, 2]),
     ]
-    sizes = [s[1][0] * s[1][1] for s in spec]
+    # GGUF 张量描述里的 offset 是「数据区内的字节偏移」，不是元素序号。
+    # 样例张量全部为 f32，占用字节数 = 元素数 * 4。
+    sizes = [s[1][0] * s[1][1] * 4 for s in spec]
     offsets, pos = [], 0
     for sz in sizes:
         offsets.append(pos)
