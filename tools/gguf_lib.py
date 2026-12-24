@@ -30,13 +30,33 @@ GGUF_TYPE_F64 = 6
 GGUF_TYPE_U32 = 7
 GGUF_TYPE_U64 = 8
 
-# 元素字节大小（用于 f32/f16/bf16/i32/i64/u32/u64/f8*/q8_0）
+# 定长 dtype 的「每元素字节数」。量化 dtype 不在这里：它们是按块存储的，
+# 每元素字节数不是整数，不能与 n_elements 直接相乘。
 DTYPE_SIZES: Dict[str, int] = {
     "f32": 4, "f16": 2, "bf16": 2, "f64": 8,
     "i32": 4, "u32": 4, "i64": 8, "u64": 8,
-    "f8_e5m2": 1, "f8_e4m3fn": 1, "q8_0": 1 + 32,  # q8_0 块大小 32+1 字节/32元素 => 1.03125
-    "q4_0": 1 + 2 * 16,  # 按 32 元素 19 字节（近似，仅用于校验提示）
+    "f8_e5m2": 1, "f8_e4m3fn": 1,
 }
+
+# 量化 dtype：块字节数 -> 每块元素数。q8_0/q4_0 均为 32 元素一块。
+BLOCK_DTYPES: Dict[str, Tuple[int, int]] = {
+    "q8_0": (1 + 32, 32),          # 1 字节 scale + 32 字节量化值
+    "q4_0": (1 + 2 * 16, 32),      # 1 字节 scale + 32 个 4bit 值
+}
+
+
+def dtype_size_bytes(dtype: str, n_elements: int) -> int:
+    """返回 n_elements 个元素在该 dtype 下占用的字节数。
+
+    定长 dtype 直接乘每元素字节数；量化 dtype 按块对齐，不足一块也要占
+    整块。调用方（提取、校验、row_bytes）必须统一走这里，否则会按
+    「每元素 33 字节」误算，读取长度膨胀 32 倍。
+    """
+    if dtype in BLOCK_DTYPES:
+        block_bytes, elems_per_block = BLOCK_DTYPES[dtype]
+        blocks = (n_elements + elems_per_block - 1) // elems_per_block
+        return blocks * block_bytes
+    return n_elements * DTYPE_SIZES.get(dtype, 4)
 
 
 def _align_up(v: int, a: int) -> int:
@@ -66,9 +86,7 @@ class GGUFTensor:
         if not self.ne or self.ne[0] == 0:
             return 0
         elems_per_row = max(1, self.n_elements // self.ne[0])
-        # f32/i32/u32 等定长 dtype 直接除；q* 类型按块近似
-        es = DTYPE_SIZES.get(self.dtype, 4)
-        return int(round(elems_per_row * es)) if es >= 1 else elems_per_row
+        return dtype_size_bytes(self.dtype, elems_per_row)
 
 
 @dataclass
