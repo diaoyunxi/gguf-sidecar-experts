@@ -184,11 +184,11 @@ def build_sidecar(model: gl.GGUFModel, gguf_path: str,
                 t = model.tensor(tensor_name)
                 if t is None:
                     raise ValueError(f"张量 {tensor_name} 在 GGUF 中不存在")
-                es = gl.DTYPE_SIZES.get(t.dtype, 4)
                 ne = t.n_elements
                 shape = list(t.ne)
                 row_bytes = t.row_bytes
-            size_bytes = ne * es
+            size_bytes = (ne * 4 if name in inline
+                          else gl.dtype_size_bytes(model.tensor(tensor_name).dtype, ne))
             offset = len(blob)
             if name not in inline:
                 f.seek(model.data_offset + t.offset)

@@ -88,7 +88,6 @@ def verify(path: str, source: str | None = None, strict: bool = False) -> list[s
             errors.append(f"{label}：(kind,tensor_name)={pair} 重复")
         seen_pairs.add(pair)
 
-        es = gl.DTYPE_SIZES.get(tb.get("dtype"), 4)
         ne = tb.get("n_elements", 0)
         shape = tb.get("shape", [])
         prod = 1
@@ -96,10 +95,10 @@ def verify(path: str, source: str | None = None, strict: bool = False) -> list[s
             prod *= int(x)
         if prod != ne:
             errors.append(f"{label}：n_elements={ne} != prod(shape={shape})={prod}")
-        size_bytes = ne * es
+        size_bytes = gl.dtype_size_bytes(tb.get("dtype", ""), ne)
         if tb.get("size_bytes") != size_bytes:
             errors.append(f"{label}：size_bytes={tb.get('size_bytes')} != "
-                          f"n_elements*esize({tb.get('dtype')})={size_bytes}")
+                          f"dtype_size_bytes({tb.get('dtype')},{ne})={size_bytes}")
         off = tb.get("offset", 0)
         if off + size_bytes > len(data):
             errors.append(f"{label}：边界越界 offset={off}+size={size_bytes} > 数据段长度 {len(data)}")
